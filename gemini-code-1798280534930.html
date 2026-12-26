@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADMIN - MARCEL RENTAL MOTOR TASIKMALAYA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+  <!-- Login PIN Sederhana -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl p-6 max-w-sm w-full shadow-sm">
+      <h1 class="text-xl font-extrabold mb-1">Panel Admin</h1>
+      <p class="text-xs text-slate-500 mb-5">MARCEL RENTAL MOTOR TASIKMALAYA</p>
+      <form id="loginForm" class="space-y-3">
+        <input id="pinInput" type="password" placeholder="Masukkan PIN (default: 1234)" required
+               class="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm">
+          Masuk Dashboard
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dashboard Admin -->
+  <div id="adminApp" class="hidden">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
+        <div>
+          <h1 class="text-lg font-extrabold">Admin Panel &bull; Marcel Rental</h1>
+          <p class="text-xs text-emerald-600 font-medium">Terhubung Real-Time ke Web Pelanggan</p>
+        </div>
+        <button id="logoutBtn" class="text-xs font-semibold text-rose-600 border border-rose-200 px-3 py-1.5 rounded-lg hover:bg-rose-50">
+          Keluar
+        </button>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+      <!-- Statistik -->
+      <div class="grid grid-cols-3 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+          <p class="text-xs text-slate-500">Total Unit</p>
+          <p id="statTotal" class="text-2xl font-extrabold mt-1">0</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+          <p class="text-xs text-slate-500">Tersedia</p>
+          <p id="statAvailable" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+          <p class="text-xs text-slate-500">Tersewa</p>
+          <p id="statRented" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Tombol isi 21 unit awal jika kosong -->
+      <div id="seedBox" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <p class="font-bold text-amber-900 text-sm">Database masih kosong</p>
+          <p class="text-xs text-amber-700">Klik tombol di samping untuk otomatis mengisi 21 unit motor awal ke Firebase.</p>
+        </div>
+        <button id="seedBtn" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-xl">
+          Isi 21 Unit Awal
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Daftar Unit Motor -->
+        <section class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5">
+          <h2 class="font-bold text-base mb-4">Kelola Status &amp; Unit Motor</h2>
+          <div id="adminMotorList" class="space-y-3"></div>
+        </section>
+
+        <!-- Notifikasi Pesanan Masuk -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 h-fit">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-bold text-base">Notifikasi Masuk</h2>
+            <span id="notifBadge" class="bg-rose-100 text-rose-700 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+          </div>
+          <div id="notifList" class="space-y-3 max-h-[500px] overflow-y-auto"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, query, orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // GANTI DENGAN KONFIGURASI FIREBASE KAMU (HARUS SAMA DENGAN index.html)
+    const firebaseConfig = {
+      apiKey: "PASTE_API_KEY_KAMU",
+      authDomain: "PASTE_AUTH_DOMAIN_KAMU",
+      projectId: "PASTE_PROJECT_ID_KAMU",
+      storageBucket: "PASTE_STORAGE_BUCKET_KAMU",
+      messagingSenderId: "PASTE_MESSAGING_SENDER_ID_KAMU",
+      appId: "PASTE_APP_ID_KAMU"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const ADMIN_PIN = "1234"; // Ganti PIN sesuai keinginanmu
+
+    // Login
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (document.getElementById("pinInput").value === ADMIN_PIN) {
+        document.getElementById("loginScreen").classList.add("hidden");
+        document.getElementById("adminApp").classList.remove("hidden");
+        startListening();
+      } else {
+        alert("PIN salah!");
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      location.reload();
+    });
+
+    // 21 unit awal
+    const initialUnits = [
+      { name: "Honda Beat Deluxe 1", plate: "Z 4101 AA", year: "2023", price: 80000, status: "Tersedia", note: "" },
+      { name: "Honda Beat Deluxe 2", plate: "Z 4102 AB", year: "2023", price: 80000, status: "Tersedia", note: "" },
+      { name: "Honda Beat Street 1", plate: "Z 4103 AC", year: "2022", price: 80000, status: "Tersedia", note: "" },
+      { name: "Honda Scoopy Prestige 1", plate: "Z 4104 AD", year: "2023", price: 95000, status: "Tersedia", note: "" },
+      { name: "Honda Scoopy Stylish 2", plate: "Z 4105 AE", year: "2022", price: 95000, status: "Tersedia", note: "" },
+      { name: "Honda Vario 125 CBS 1", plate: "Z 4106 AF", year: "2023", price: 100000, status: "Tersedia", note: "" },
+      { name: "Honda Vario 125 CBS 2", plate: "Z 4107 AG", year: "2022", price: 100000, status: "Tersedia", note: "" },
+      { name: "Honda Vario 160 ABS 1", plate: "Z 4108 AH", year: "2024", price: 120000, status: "Tersedia", note: "" },
+      { name: "Honda Vario 160 CBS 2", plate: "Z 4109 AI", year: "2023", price: 120000, status: "Tersedia", note: "" },
+      { name: "Honda PCX 160 1", plate: "Z 4110 AJ", year: "2023", price: 150000, status: "Tersedia", note: "" },
+      { name: "Honda PCX 160 2", plate: "Z 4111 AK", year: "2024", price: 150000, status: "Tersedia", note: "" },
+      { name: "Honda ADV 160", plate: "Z 4112 AL", year: "2023", price: 170000, status: "Tersedia", note: "" },
+      { name: "Yamaha NMAX 155 1", plate: "Z 4113 AM", year: "2023", price: 150000, status: "Tersedia", note: "" },
+      { name: "Yamaha NMAX 155 2", plate: "Z 4114 AN", year: "2024", price: 150000, status: "Tersedia", note: "" },
+      { name: "Yamaha Aerox 155 1", plate: "Z 4115 AO", year: "2023", price: 130000, status: "Tersedia", note: "" },
+      { name: "Yamaha Aerox 155 2", plate: "Z 4116 AP", year: "2022", price: 130000, status: "Tersedia", note: "" },
+      { name: "Yamaha Fazzio Hybrid", plate: "Z 4117 AQ", year: "2023", price: 95000, status: "Tersedia", note: "" },
+      { name: "Yamaha Filano Hybrid", plate: "Z 4118 AR", year: "2024", price: 105000, status: "Tersedia", note: "" },
+      { name: "Yamaha Mio M3", plate: "Z 4119 AS", year: "2021", price: 75000, status: "Tersedia", note: "" },
+      { name: "Honda Genio CBS", plate: "Z 4120 AT", year: "2022", price: 85000, status: "Tersedia", note: "" },
+      { name: "Kawasaki KLX 150", plate: "Z 4121 AU", year: "2022", price: 160000, status: "Tersedia", note: "" }
+    ];
+
+    document.getElementById("seedBtn").addEventListener("click", async () => {
+      document.getElementById("seedBtn").disabled = true;
+      document.getElementById("seedBtn").textContent = "Menyimpan...";
+      for (const unit of initialUnits) {
+        await addDoc(collection(db, "motors"), unit);
+      }
+      document.getElementById("seedBox").classList.add("hidden");
+    });
+
+    function startListening() {
+      // Dengarkan data motor
+      const qMotors = query(collection(db, "motors"), orderBy("name"));
+      onSnapshot(qMotors, (snap) => {
+        const motors = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        document.getElementById("seedBox").classList.toggle("hidden", motors.length > 0);
+
+        document.getElementById("statTotal").textContent = motors.length;
+        document.getElementById("statAvailable").textContent = motors.filter(m => m.status === "Tersedia").length;
+        document.getElementById("statRented").textContent = motors.filter(m => m.status === "Tersewa").length;
+
+        const list = document.getElementById("adminMotorList");
+        list.innerHTML = motors.map(m => {
+          const isAvail = m.status === "Tersedia";
+          return `
+            <div class="border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p class="font-bold text-sm">${m.name} <span class="text-slate-400 font-normal">(${m.plate})</span></p>
+                <p class="text-xs text-slate-500">Rp ${Number(m.price || 0).toLocaleString("id-ID")}/hari ${m.note ? '&bull; Catatan: ' + m.note : ''}</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button data-id="${m.id}" data-status="${m.status}"
+                        class="toggle-btn text-xs font-semibold px-3 py-1.5 rounded-lg ${isAvail ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
+                  ${isAvail ? 'Ubah ke Tersewa' : 'Ubah ke Tersedia'}
+                </button>
+                <button data-id="${m.id}" data-note="${m.note || ''}"
+                        class="note-btn text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">
+                  Catatan
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        document.querySelectorAll(".toggle-btn").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const newStatus = btn.dataset.status === "Tersedia" ? "Tersewa" : "Tersedia";
+            await updateDoc(doc(db, "motors", btn.dataset.id), { status: newStatus });
+          });
+        });
+
+        document.querySelectorAll(".note-btn").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const newNote = prompt("Catatan penyewa (kosongkan untuk hapus):", btn.dataset.note);
+            if (newNote !== null) {
+              await updateDoc(doc(db, "motors", btn.dataset.id), { note: newNote.trim() });
+            }
+          });
+        });
+      });
+
+      // Dengarkan notifikasi masuk
+      const qNotif = query(collection(db, "notifications"), orderBy("createdAt", "desc"));
+      onSnapshot(qNotif, (snap) => {
+        const notifs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const unread = notifs.filter(n => !n.read).length;
+        document.getElementById("notifBadge").textContent = unread;
+
+        const list = document.getElementById("notifList");
+        if (notifs.length === 0) {
+          list.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Belum ada notifikasi pesanan.</p>`;
+          return;
+        }
+
+        list.innerHTML = notifs.map(n => `
+          <div class="border rounded-xl p-3 text-xs ${n.read ? 'border-slate-200 bg-white' : 'border-emerald-300 bg-emerald-50'}">
+            <div class="flex justify-between items-start mb-1">
+              <span class="font-bold text-slate-900">${n.motorName}</span>
+              <span class="text-slate-400">${n.plate}</span>
+            </div>
+            <p class="text-slate-700">Penyewa: <b>${n.customerName}</b> (${n.customerPhone})</p>
+            <p class="text-slate-600">Mulai: ${n.startDate} &bull; ${n.duration} hari &bull; Rp ${Number(n.total || 0).toLocaleString("id-ID")}</p>
+            <div class="flex gap-2 mt-2">
+              ${!n.read ? `<button data-id="${n.id}" class="read-btn text-emerald-700 font-semibold hover:underline">Tandai Dibaca</button>` : ''}
+              <button data-id="${n.id}" class="del-btn text-rose-600 font-semibold hover:underline">Hapus</button>
+            </div>
+          </div>
+        `).join("");
+
+        document.querySelectorAll(".read-btn").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            await updateDoc(doc(db, "notifications", btn.dataset.id), { read: true });
+          });
+        });
+
+        document.querySelectorAll(".del-btn").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            await deleteDoc(doc(db, "notifications", btn.dataset.id));
+          });
+        });
+      });
+    }
+  </script>
+</body>
+</html>
